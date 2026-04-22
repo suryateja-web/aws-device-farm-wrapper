@@ -1,0 +1,12 @@
+.gradle/
+build/
+app/build/
+local.properties
+
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+
+devicefarm-results/

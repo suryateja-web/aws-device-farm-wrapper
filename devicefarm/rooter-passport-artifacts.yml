@@ -1,0 +1,63 @@
+version: 0.1
+
+android_test_host: amazon_linux_2
+
+phases:
+  install:
+    commands:
+
+  pre_test:
+    commands:
+
+  test:
+    commands:
+      - echo "Starting Rooter Passport instrumentation test"
+      - |-
+        adb -s $DEVICEFARM_DEVICE_UDID shell "am instrument -r -w --no-window-animation \
+        -e class com.threesixteen.app.passportdebug.PassportObjectDetectionDeviceFarmTest \
+        $DEVICEFARM_TEST_PACKAGE_NAME/$DEVICEFARM_TEST_PACKAGE_RUNNER 2>&1 || echo \": -1\"" |
+        tee $DEVICEFARM_LOG_DIR/instrument.log
+
+      - |-
+        DID_ANY_TESTS_START=$(grep "INSTRUMENTATION_STATUS_CODE: 1" $DEVICEFARM_LOG_DIR/instrument.log | wc -l);
+        TESTS_PASSED=$(grep "INSTRUMENTATION_STATUS_CODE: 0" $DEVICEFARM_LOG_DIR/instrument.log | wc -l);
+        TESTS_ERRORED=$(grep "INSTRUMENTATION_STATUS_CODE: -1" $DEVICEFARM_LOG_DIR/instrument.log | wc -l);
+        TESTS_FAILED=$(grep "INSTRUMENTATION_STATUS_CODE: -2" $DEVICEFARM_LOG_DIR/instrument.log | wc -l);
+        TESTS_PROCESSES_CRASHED=$(grep "INSTRUMENTATION_RESULT: shortMsg=Process crashed." $DEVICEFARM_LOG_DIR/instrument.log | wc -l);
+
+      - >-
+        echo "Instrumentation result: $TESTS_PASSED passed, $TESTS_FAILED failed,
+        $TESTS_ERRORED errored.";
+
+      - |-
+        if [ $DID_ANY_TESTS_START -eq 0 ];
+        then
+          echo "Marking the test suite as failed because no tests started!";
+          false;
+        elif [ $TESTS_FAILED -ne 0 ];
+        then
+          echo "Marking the test suite as failed because $TESTS_FAILED tests failed!";
+          false;
+        elif [ $TESTS_ERRORED -ne 0 ];
+        then
+          echo "Marking the test suite as failed because $TESTS_ERRORED tests errored!";
+          false;
+        elif [ $TESTS_PROCESSES_CRASHED -ne 0 ];
+        then
+          echo "Marking the test suite as failed because the app crashed during the test!";
+          false;
+        else
+          echo "Tests passed!";
+        fi;
+
+  post_test:
+    commands:
+      - mkdir -p $DEVICEFARM_LOG_DIR/rooter-passport-debug
+      - |-
+        adb -s $DEVICEFARM_DEVICE_UDID pull \
+        /sdcard/Download/Rooter/passport_debug \
+        $DEVICEFARM_LOG_DIR/rooter-passport-debug || true
+      - find $DEVICEFARM_LOG_DIR/rooter-passport-debug -maxdepth 4 -type f -print || true
+
+artifacts:
+  - $DEVICEFARM_LOG_DIR
